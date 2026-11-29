@@ -496,6 +496,7 @@ To help with development, we generate this dependency graph.
 
 ## Versions
 
+* **29.11.26:** - Fetch Ruby from library image to match the version required by upstream.
 * **05.07.26:** - Rebase to Alpine 3.24.
 * **21.10.25:** - Add prometheus exporter support.
 * **20.10.25:** - Add vips-heif.
