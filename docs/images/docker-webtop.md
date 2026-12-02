@@ -467,6 +467,7 @@ To help with development, we generate this dependency graph.
 
 ## Versions
 
+* **01.12.26:** - Fix Chromium desktop entries dropping launch arguments. Pass saved language to KDE Wayland sessions.
 * **16.11.26:** - Announce transition of latest tag to alpine-xfce.
 * **02.10.26:** - Quality of life upgrades for KDE, MATE, and Xfce. Install base packages for flavors initialize KDE sessions properly.
 * **21.09.26:** - Updates for Selkies v2, add x11 init for ubuntu-kde, show ubuntu-lxqt branch.
