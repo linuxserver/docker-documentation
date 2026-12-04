@@ -415,4 +415,5 @@ To help with development, we generate this dependency graph.
 
 ## Versions
 
+* **04.12.26:** - Changes for Selkies 2.3.0 and built in window manager.
 * **15.04.26:** - Initial release.
