@@ -387,45 +387,22 @@ To help with development, we generate this dependency graph.
       init-config-end -> init-mods
       init-mods-package-install -> init-mods-end
       init-mods -> init-mods-package-install
-      init-selkies -> init-nginx
       init-adduser -> init-os-end
       init-device-perms -> init-os-end
       init-envfile -> init-os-end
       init-os-end -> init-selkies
-      init-nginx -> init-selkies-config
+      init-selkies -> init-selkies-config
       init-video -> init-selkies-end
       init-custom-files -> init-services
       init-selkies-config -> init-video
+      svc-selkies -> svc-app-exit
+      svc-app-exit -> legacy-services
       init-services -> svc-cron
       svc-cron -> legacy-services
-      init-services -> svc-dbus
-      svc-xorg -> svc-dbus
-      svc-dbus -> legacy-services
-      init-services -> svc-de
-      legacy-cont-init -> svc-de
-      svc-nginx -> svc-de
-      svc-selkies -> svc-de
-      svc-xorg -> svc-de
-      svc-de -> legacy-services
       init-services -> svc-docker
       svc-docker -> legacy-services
-      init-services -> svc-nginx
-      svc-nginx -> legacy-services
-      init-services -> svc-pulseaudio
-      svc-pulseaudio -> legacy-services
       init-services -> svc-selkies
-      svc-nginx -> svc-selkies
-      svc-pulseaudio -> svc-selkies
-      svc-xorg -> svc-selkies
       svc-selkies -> legacy-services
-      init-services -> svc-watchdog
-      svc-watchdog -> legacy-services
-      init-services -> svc-xorg
-      svc-xorg -> legacy-services
-      init-services -> svc-xsettingsd
-      svc-nginx -> svc-xsettingsd
-      svc-xorg -> svc-xsettingsd
-      svc-xsettingsd -> legacy-services
     }
     Base Images: {
       "baseimage-selkies:arch" <- "baseimage-arch:latest"
@@ -435,6 +412,7 @@ To help with development, we generate this dependency graph.
 
 ## Versions
 
+* **04.12.26:** - Changes for Selkies 2.3.0 and built in window manager.
 * **11.04.26:** - Make Wayland default disable with PIXELFLUX_WAYLAND=false.
 * **21.03.26:** - Use Wayland ozone platform for chromium fixes scaling and acceleration.
 * **28.12.25:** - Add Wayland init logic.
