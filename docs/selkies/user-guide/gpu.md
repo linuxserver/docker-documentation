@@ -24,7 +24,7 @@ To mount a GPU but *not* use it, set `AUTO_GPU=false`.
 
 ## Which codecs a GPU encodes
 
-The encoder menu covers six codecs, described in the [Video encoders](configuration.md#video-encoders) table. Each full frame codec is encoded on the GPU when the encoding device has an engine for it, and by the software encoder in the pixelflux build otherwise. Zero copy applies to every hardware codec, not only H.264: the frame is passed as a DMA-BUF to whichever engine encodes it.
+The encoder menu covers six codecs, described in the [Video encoders](configuration.md#video-encoders) table. Each video codec is encoded on the GPU when the encoding device has an engine for it, and by the software encoder Selkies carries otherwise. Zero copy applies to every hardware codec, not only H.264: the frame is passed as a DMA-BUF to whichever engine encodes it.
 
 | GPU | Hardware codecs | Notes |
 | --- | --- | --- |
@@ -32,7 +32,7 @@ The encoder menu covers six codecs, described in the [Video encoders](configurat
 | Intel VA-API | H.264, H.265, VP9, and AV1 on Arc and recent integrated graphics | Depends on generation and media driver, `vainfo` lists the encode entry points. VP8 engines only exist on older generations |
 | AMD VA-API | H.264, H.265, and AV1 from RDNA 3 | No VP8 or VP9 encode engines |
 
-At startup Selkies probes the encoding device once and drops every encoder that neither the GPU nor the software build can serve, and the container log says which were left off. A codec that falls back to software costs a readback plus a full frame software encode, which for H.265, VP9, and AV1 is several times heavier than x264 and never striped across cores. On a card without the engine, leave `h264enc` first in the menu and treat the other codecs as options for hosts that carry them.
+At startup Selkies probes the encoding device once and drops every encoder that neither the GPU nor the software build can serve, and the container log says which were left off. A codec that falls back to software costs a readback plus a software encode, which for H.265, VP9, and AV1 is several times heavier than x264. On a card without the engine, leave `h264enc` first in the menu and treat the other codecs as options for hosts that carry them.
 
 ## Intel and AMD (open source drivers)
 
@@ -146,9 +146,9 @@ The caveat is H.264 on Intel and AMD. Current VA-API drivers expose no 4:4:4 H.2
 
 ## Wayland and X11
 
-Zero copy works on both display stacks. On Wayland the pixelflux compositor renders into GPU buffers and hands them to the encoder. On X11 the containers run a patched XLibre Xvfb with glamor, so the screen pixmap lives on the GPU, and pixelflux pulls each frame out with a DRI3 blit into a DMA-BUF the encoder imports in place. Intel, AMD, and Nvidia all take this path, and the container log says which capture path was chosen. Images that run both stacks select X11 with `-e PIXELFLUX_WAYLAND=false`.
+Zero copy works on both display stacks. On Wayland the pixelflux compositor renders into GPU buffers and hands them to the encoder. On X11 the containers run the patched XLibre Xvfb from the Selkies bundle with glamor, so the screen pixmap lives on the GPU, and pixelflux pulls each frame out with a DRI3 blit into a DMA-BUF the encoder imports in place. Intel, AMD, and Nvidia all take this path, and the container log says which capture path was chosen. Images that run both stacks select X11 with `-e PIXELFLUX_WAYLAND=false`.
 
-The same rule applies on either stack: rendering and encoding must happen on the same device for zero copy. A session the DRI3 path cannot serve, for example software encoding or a codec the GPU has no engine for, streams through shared memory capture instead, and the log line says why.
+The same rule applies on either stack: rendering and encoding must happen on the same device for zero copy. A session the DRI3 path cannot serve, for example software encoding or a codec the GPU has no engine for, streams through shared memory capture instead, and the log line says why. Without a GPU at all, the Xvfb shares its framebuffer with the capture, which reads only the tiles drawn since the last frame in place.
 
 Two more things the containers' Xvfb does for GPU sessions: it fakes its vblank at the rate the session is captured at, so an application that waits for vsync presents one frame per streamed frame instead of being held to 60, and on Nvidia it signals a GPU semaphore after each capture blit that the NVENC encode waits on, so a GPU bound game is encoded without the CPU learning of the blit first.
 
@@ -159,7 +159,7 @@ Two more things the containers' Xvfb does for GPU sessions: it fakes its vblank 
 | `AUTO_GPU` | Auto detection of a mounted GPU for rendering and encoding, enabled by default. Set `false` to disable. |
 | `DRINODE` | Rendering GPU (EGL / 3D). |
 | `DRI_NODE` | Encoding GPU (VAAPI / NVENC). |
-| `DISABLE_DRI3` | X11 mode only, start Xvfb without the GPU. Applications render on the CPU and capture falls back to shared memory. |
+| `DISABLE_DRI3` | X11 mode only, start Xvfb without the GPU. Applications render on the CPU and capture reads the shared framebuffer. |
 | `PIXELFLUX_WAYLAND` | `true` runs the Wayland compositor stack, `false` runs X11. Zero copy encoding works on both. |
 
 ## Debugging GPU problems

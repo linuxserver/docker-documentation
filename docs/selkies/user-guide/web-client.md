@@ -2,9 +2,15 @@
 
 The web client is a complete workstation interface, not just a video player. This page tours everything it can do. Nearly all of it can be hidden or locked by the administrator with the `SELKIES_UI_*` variables in the [Configuration Reference](configuration.md).
 
-## The sidebar
+## The dashboard and its layouts
 
-Toggle the sidebar with its handle on screen. At the top you get the core toggles: display, audio, microphone, webcam, and gamepad on or off, plus buttons for fullscreen, virtual trackpad, gaming mode, and the on screen keyboard.
+One dashboard carries every control, arranged in one of three layouts you can step between with its layout toggle:
+
+- **Sidebar** (the default): a drawer on the left edge, opened by its handle or `ctrl+shift+m`, with the core toggles as a row of tiles and every panel as a section below.
+- **Toolbar** (`wish`): a floating bar along the top edge with the panels in its menus.
+- **Edge**: one round button docked on an edge or corner of the window, half out of sight at rest, that fans the tools out around it when tapped and can be dragged anywhere.
+
+The core toggles turn the display, audio, microphone, webcam, and gamepad on or off, beside buttons for fullscreen, virtual trackpad, gaming mode, and the on screen keyboard. Every layout also has a translucency control and a light and dark theme that starts from your browser's own preference. The administrator picks the starting layout, or locks one, with `SELKIES_UI_LAYOUT`.
 
 ## Video settings
 
@@ -25,7 +31,7 @@ Toggle the sidebar with its handle on screen. At the top you get the core toggle
 - **Resolution**: by default the remote resolution follows your browser window exactly. You can instead pick a preset (720p through 4K) or type a manual width and height.
 - **UI scaling (DPI)** for HiDPI displays, with a choice between pixel perfect HiDPI rendering and CSS scaling (lighter on bandwidth, softer image).
 - **Scale locally** stretches a fixed remote resolution to fit your window.
-- **Add Screen +**: opens a second browser window that becomes a second monitor for the session, positioned left, right, above, or below the primary. Arrange each window on the matching physical monitor and you have a real dual screen remote desktop. Always available on X11, where the extra display is plugged in as a monitor of its own. On Wayland, Selkies detects at startup whether the running compositor supports it, which today means labwc (the single app containers and the default Webtop shell) and KWin (the KDE Webtops), and only offers the button when it does.
+- **Add Screen +**: opens a second browser window that becomes a second monitor for the session, positioned left, right, above, or below the primary. Arrange each window on the matching physical monitor and you have a real dual screen remote desktop. Always available on X11, where the extra display is plugged in as a monitor of its own, and on Wayland under the Selkies window manager, where every display is an output of the compositor. A full desktop nested on Wayland needs a compositor Selkies can grow a screen on, which today means KWin on the KDE Webtops, and the button only appears where Selkies finds one.
 
 ## Audio and microphone
 
@@ -42,7 +48,7 @@ Bidirectional clipboard sync between your machine and the session, automatic in 
 ## Files
 
 - **Upload**: drag and drop files anywhere on the session window, or use the Upload button. Files land in the session's `~/Desktop` by default (configurable with `FILE_MANAGER_PATH`).
-- **Download**: the Files section opens a file browser of the same directory, click to download.
+- **Download**: the Files section opens a file browser of the same directory, click a file to download it, or download a folder as a zip archive.
 
 Transfers can be restricted per direction or disabled entirely with `SELKIES_FILE_TRANSFERS`.
 
@@ -66,11 +72,12 @@ A second page opened on the session's own address, another tab or another browse
 
 ## Inside a single app container
 
-Full desktop Webtops behave like any desktop. Single app containers (Firefox, Chromium, and friends) instead run a minimal window manager, labwc on Wayland or Openbox on X11, with no panel or taskbar. Three gestures cover everything you need:
+Full desktop Webtops behave like any desktop. Single app containers (Firefox, Chromium, and friends) instead run the built in [Selkies window manager](../components/selkies-desktop.md) with the application alone, maximized and with no panel or taskbar. A few gestures cover everything you need:
 
-- **Right click the desktop** (any empty area behind or beside the app) to open the root menu, which lets you launch a terminal or other bundled tools.
-- **Middle click the desktop** to see and restore minimized windows.
-- `ctrl+shift+d` toggles window decorations if you need to move or resize the app window.
+- **Right click the desktop** (any empty area behind or beside the app) to open the root menu: the image's own entries, the installed applications by category, the open windows, and **Relaunch** once the app has exited.
+- **Middle click the desktop** to see and restore minimized windows, or use `alt+tab`.
+- **Drag a window to an edge** or press Super with an arrow key to tile it to a half or a quarter of the screen.
+- **Desktop mode** in the root menu or a window's menu starts the Selkies desktop shell (panel, start menu, taskbar, file manager) while the app keeps running, and switches back the same way. The choice is kept for the next session.
 
 If these menus seem missing, the administrator has likely [hardened](security.md) the container, that is a feature, not a bug.
 
@@ -100,4 +107,8 @@ Live overlay of client FPS, round trip latency, bandwidth, video bitrate against
 
 ## Apps section
 
-A management panel for installing additional applications into the session (backed by the proot-apps ecosystem described in [Installing Applications](installing-apps.md)). Admins commonly hide this in locked down deployments.
+A management panel for installing additional applications into the session (backed by the proot-apps ecosystem described in [Installing Applications](installing-apps.md)). Browse the catalog by category or search it; installs, removals, and updates run on the server one at a time with a live console and a cancel button, shown to every page of the session. Admins commonly hide this in locked down deployments.
+
+## Pelorus
+
+When the container runs with `PELORUS=true`, a Pelorus panel sits first in the dashboard and the full agent page is at `/pelorus/`, where a model of your choosing drives the desktop from a chat. See [Pelorus](../components/pelorus.md).
