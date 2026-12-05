@@ -42,7 +42,7 @@ This image provides various versions that are available via tags. Please read th
 
 | Tag | Available | Description |
 | :----: | :----: |--- |
-| latest | ✅ | Transition to alpine-xfce please! |
+| latest | ✅ | Selkies Ubuntu |
 | alpine-i3 | ✅ | i3 Alpine *Wayland Support |
 | alpine-kde | ✅ | KDE Alpine *Wayland Only |
 | alpine-mate | ✅ | MATE Alpine |
@@ -67,8 +67,6 @@ This image provides various versions that are available via tags. Please read th
 | dev | ✅ | Selkies Ubuntu *Current Selkies Development Head |
 
 ## Application Setup
-
-# The latest tag will be transitioning to Ubuntu and Selkies Desktop, please migrate to the alpine-xfce tag.
 
 The application can be accessed at:
 
@@ -419,54 +417,32 @@ To help with development, we generate this dependency graph.
       init-config-end -> init-mods
       init-mods-package-install -> init-mods-end
       init-mods -> init-mods-package-install
-      init-selkies -> init-nginx
       init-adduser -> init-os-end
       init-device-perms -> init-os-end
       init-envfile -> init-os-end
       init-os-end -> init-selkies
-      init-nginx -> init-selkies-config
+      init-selkies -> init-selkies-config
       init-video -> init-selkies-end
       init-custom-files -> init-services
       init-selkies-config -> init-video
+      svc-selkies -> svc-app-exit
+      svc-app-exit -> legacy-services
       init-services -> svc-cron
       svc-cron -> legacy-services
-      init-services -> svc-dbus
-      svc-xorg -> svc-dbus
-      svc-dbus -> legacy-services
-      init-services -> svc-de
-      legacy-cont-init -> svc-de
-      svc-nginx -> svc-de
-      svc-selkies -> svc-de
-      svc-xorg -> svc-de
-      svc-de -> legacy-services
       init-services -> svc-docker
       svc-docker -> legacy-services
-      init-services -> svc-nginx
-      svc-nginx -> legacy-services
-      init-services -> svc-pulseaudio
-      svc-pulseaudio -> legacy-services
       init-services -> svc-selkies
-      svc-nginx -> svc-selkies
-      svc-pulseaudio -> svc-selkies
-      svc-xorg -> svc-selkies
       svc-selkies -> legacy-services
-      init-services -> svc-watchdog
-      svc-watchdog -> legacy-services
-      init-services -> svc-xorg
-      svc-xorg -> legacy-services
-      init-services -> svc-xsettingsd
-      svc-nginx -> svc-xsettingsd
-      svc-xorg -> svc-xsettingsd
-      svc-xsettingsd -> legacy-services
     }
     Base Images: {
-      "baseimage-selkies:alpine324" <- "baseimage-alpine:3.24"
+      "baseimage-selkies:ubunturesolute" <- "baseimage-ubuntu:resolute"
     }
     "webtop:latest" <- Base Images
     ```
 
 ## Versions
 
+* **04.12.26:** - Rebase latest to Ubuntu with Selkies 2.3.0, previous image is alpine-xfce.
 * **01.12.26:** - Fix Chromium desktop entries dropping launch arguments. Pass saved language to KDE Wayland sessions.
 * **16.11.26:** - Announce transition of latest tag to alpine-xfce.
 * **02.10.26:** - Quality of life upgrades for KDE, MATE, and Xfce. Install base packages for flavors initialize KDE sessions properly.
