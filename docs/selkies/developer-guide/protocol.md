@@ -1,6 +1,6 @@
 # The Streaming Protocol
 
-The wire protocol between the Selkies server and the web client, for anyone implementing a client, embedding the engine, or debugging with a network inspector. Everything rides **one WebSocket** (proxied at `<base>/api/websockets`), carrying a mix of binary frames and terse text messages. In the opt in [WebRTC mode](../user-guide/webrtc.md) the same text messages travel over a data channel and media over RTP, with signaling at `<base>/api/webrtc/signaling`. There is no negotiation dance: connect, receive settings, start receiving media.
+The wire protocol between the Selkies server and the web client, for anyone implementing a client, embedding the engine, or debugging with a network inspector. Everything rides **one WebSocket** (served at `<base>/api/websockets`), carrying a mix of binary frames and terse text messages. In the opt in [WebRTC mode](../user-guide/webrtc.md) the same text messages travel over a data channel and media over RTP, with signaling at `<base>/api/webrtc/signaling`. There is no negotiation dance: connect, receive settings, start receiving media.
 
 ## Connection and roles
 
@@ -17,19 +17,23 @@ The first byte of every binary frame is a type tag:
 
 | Tag | Payload | Header layout (big endian) |
 | --- | --- | --- |
-| `0x00` | Full frame video | `[1]` keyframe flag, `[2:4]` uint16 frame id, payload follows |
-| `0x01` | Opus audio packet | 2 byte header, then the Opus packet |
-| `0x03` | JPEG stripe | `[2:4]` frame id, `[4:6]` stripe Y offset, then the JPEG |
-| `0x04` | Video stripe | `[1]` low nibble frame kind (1 key, 2 intra, 0 delta, with `0x08` ORed in on a delta the encoder keeps as a long term anchor), high nibble codec id (1 H.264, 2 VP8, 3 VP9, 4 AV1, 5 H.265), `[2:4]` frame id, `[4:6]` stripe Y offset, `[6:8]` width, `[8:10]` height, `[10:12]` id of the frame it predicts from (its own id where it names none), then the codec's own bitstream units |
+| `0x01` | Opus audio packet | A short header, then the Opus packet, with the RED redundancy layout when audio redundancy is on |
+| `0x03` | JPEG stripe | `[1]` reserved, `[2:4]` uint16 frame id, `[4:6]` stripe Y offset, then the JPEG |
+| `0x04` | Video frame | `[1]` low nibble frame kind (1 key, 2 intra, 0 delta, with `0x08` ORed in on a delta the encoder keeps as a long term anchor), high nibble codec id (1 H.264, 2 VP8, 3 VP9, 4 AV1, 5 H.265), `[2:4]` frame id, `[4:6]` Y offset (0), `[6:8]` width, `[8:10]` height, `[10:12]` id of the frame it predicts from (its own id where it names none), then the codec's own bitstream units |
+| `0x05` | Gzip wrapped control text | Sent once the client advertised `_gz,1`, for large text messages |
+| `0x07` | Padding | Sent once the client advertised `_pad,1`, while the server probes a cut stream's path. Dropped unread |
 
-These headers are produced by pixelflux itself (see the [wire format details](../components/pixelflux.md#api-sketch)); the Python server broadcasts them untouched. A full frame is just a stripe at Y offset 0 with full height. The client configures a WebCodecs `VideoDecoder` per stream from the codec id and the key frame's own parameter sets, decodes JPEG stripes with `createImageBitmap`, and composites stripes onto the canvas at their Y offsets. The frame type nibble reflects what the encoder actually emitted, clients use it to recover decoder state after drops.
+These headers are produced by pixelflux itself (see the [wire format details](../components/pixelflux.md#python-api-sketch)); Selkies broadcasts them untouched. The client configures a WebCodecs `VideoDecoder` per stream from the codec id and the key frame's own parameter sets, decodes JPEG stripes with an image decoder, and composites stripes onto the canvas at their Y offsets. The frame type nibble reflects what the encoder actually emitted, clients use it to recover decoder state after drops.
 
 ## Binary messages, client to server
 
 | Tag | Meaning |
 | --- | --- |
-| `0x01` | File upload chunk (between `FILE_UPLOAD_START` and `FILE_UPLOAD_END` text messages) |
-| `0x02` | Microphone PCM, s16le mono 24kHz |
+| `0x02` | Microphone audio, Opus encoded in the browser |
+| `0x05` | Gzip wrapped large text, once the server echoed `_gz,1` |
+| `0x06` | Webcam frames, in the codec the uplink negotiated |
+
+File uploads do not ride the socket: they go to the HTTP file API under `<base>/api/files/`, paced by the server against the stream.
 
 ## Text messages, client to server
 
@@ -52,40 +56,41 @@ Compact comma separated commands. The important families:
 | `cwe` / `cbe`                        | —                         | Chunked clipboard transfer end (text / binary)                              |
 | `co,end,<text>`                      | `text`                    | Commit composed text (IME)                                                  |
 | `SETTINGS,<json>`                    | `json`                    | Change stream settings (validated and clamped server-side)                  |
-| `CLIENT_FRAME_ACK <id>`              | `id`                      | Backpressure acknowledgement                                                |
+| `CLIENT_FRAME_ACK <id> <heldMs> <sentMs> <receivedBytes>` | `id`, timings, byte count | Backpressure acknowledgement, with how long the way back held it, the client's clock, and the bytes received so far |
+| `REQUEST_KEYFRAME`                   | —                         | Ask for a key frame                                                         |
+| `LOST_FRAME <id>`                    | `id`                      | A frame the decoder dropped, which the encoder then predicts past           |
 | `START_VIDEO`                        | —                         | Start video stream                                                          |
 | `STOP_VIDEO`                         | —                         | Stop video stream                                                           |
 | `START_AUDIO`                        | —                         | Start audio stream                                                          |
 | `STOP_AUDIO`                         | —                         | Stop audio stream                                                           |
-| `FILE_UPLOAD_START:<relpath>:<size>` | `relpath`, `size`         | Begin file upload                                                           |
-| `FILE_UPLOAD_END:<path>`             | `path`                    | Complete file upload                                                        |
 | `cmd,<shell>`                        | `shell`                   | Run a command in the session (gated by `SELKIES_COMMAND_ENABLED`)           |
 | `_f,<fps>`                           | `fps`                     | Client FPS telemetry                                                        |
 | `_l,<ms>`                            | `ms`                      | Client latency telemetry                                                    |
 
-Every input bearing message is filtered by role: viewers get settings and video control only, players get their `js` slot, `mk_control` grants of mouse and keyboard can be toggled live in token mode.
+Every input bearing message is admitted through one table of verbs, each with the least role that may send it, and unknown verbs are refused: viewers get settings and video control only, players get their `js` slot, `mk_control` grants of mouse and keyboard can be toggled live in token mode.
 
 ## Text and JSON messages, server to client
 
 - `cursor,{...}`: PNG cursor images with hotspots, delivered out of band so the canvas cursor is pixel perfect without burning it into the video.
 - `clipboard,<b64>` and the chunked variants: server clipboard changes.
-- `system_stats`, `gpu_stats`, `network_stats` JSON blobs every few seconds for the Stats UI.
-- `stream_resolution` and `display_config_update` for resize and multi monitor layout changes.
-- `VIDEO_STARTED`, `AUDIO_STOPPED`, `PIPELINE_RESETTING <display>` lifecycle notices, and `system,{"action":"reload"}` when the client should reconnect fresh.
+- `stream_stats`, `stream_info`, and `pipeline_status` JSON objects for the Stats UI, including the capture path and encoder the session runs on.
+- `stream_resolution` and `DISPLAY_CONFIG_UPDATE,{...}` for resize and multi monitor layout changes.
+- `ROLE_UPDATE,{...}` and `MK_ACCESS,<0|1>` when a page's role or input rights change.
+- `VIDEO_STARTED`, `AUDIO_STOPPED`, `PIPELINE_RESETTING <display>`, `CAPTURE_DEMAND <subject> <0|1>` (an application asked for the camera or microphone under `demand`) lifecycle notices, `KILL <reason>`, and `system,{"action":"reload"}` when the client should reconnect fresh.
 
 ## Backpressure
 
-The server stamps every video frame with a wrapping uint16 id; the client periodically acknowledges the last id it presented. The server computes each client's desync, subtracts an RTT allowance (smoothed over recent samples), and if a client falls more than the allowed window behind, frames are withheld for that client *before* encode where possible, keeping H.264 reference chains valid. A client stalled beyond a timeout is disconnected. The intended behavior: one person on hotel wifi does not blur the session for four people on a LAN.
+The server stamps every video frame with a wrapping uint16 id; the client acknowledges the last id it received, with how long its way back held the ack, its own clock, and the bytes it has received, so the server knows what is still in flight even past a proxy that terminates TCP. Once a path runs past its least round trip, video for that client is held back *before* encode where possible, keeping reference chains valid, while audio always goes ahead and is dropped only once it is stale. A dropped frame is reported with `LOST_FRAME` and predicted past rather than answered with a key frame. A client stalled beyond a timeout is disconnected. The intended behavior: one person on hotel wifi does not blur the session for four people on a LAN.
 
 ## Settings flow
 
-Client sends `SETTINGS,{"framerate":60,"h264_crf":20,...}`; the server validates each key against its schema (range clamp, enum membership, locked flag) and applies what survives, live where pixelflux supports it (quality, framerate, paint over) or with a pipeline restart where it does not (encoder, color mode). The authoritative state then flows back in `server_settings` so all connected clients converge.
+Client sends `SETTINGS,{"framerate":60,"video_crf":20,...}`; the server validates each key against its schema (range clamp, enum membership, locked flag) and applies what survives, live where pixelflux supports it (quality, framerate, paint over) or with a pipeline restart where it does not (encoder, color mode). The authoritative state then flows back in `server_settings` so all connected clients converge.
 
 ## Implementing a client: a minimal path
 
 1. Open the WebSocket with `binaryType = 'arraybuffer'`, send `START_VIDEO` and `START_AUDIO` after receiving `server_settings`.
-2. Demux on byte zero. Feed `0x00` and `0x04` frames (strip the header, respect the keyframe flag) into a WebCodecs decoder for the codec the header names, configured from the stripe dimensions; paint `0x03` JPEGs at their offsets; queue `0x01` Opus into an audio decoder.
-3. Send `CLIENT_FRAME_ACK` with the latest presented frame id a few times per second.
+2. Demux on byte zero. Feed `0x04` frames (strip the header, respect the frame kind) into a WebCodecs decoder for the codec the header names, configured from the frame dimensions; paint `0x03` JPEGs at their offsets; queue `0x01` Opus into an audio decoder.
+3. Send `CLIENT_FRAME_ACK` with the latest frame id a few times per second.
 4. Map your input events to the `kd`, `ku`, `m` or `m2` grammar.
 
-That is a functioning viewer; everything else (clipboard, files, gamepads, stats) is additive. Start from the example client in the [pixelflux repository](https://github.com/selkies-project/pixelflux): `example/screen_to_browser.py` plus `example/index.html` are a complete working server and client pair, with the frame parsing in about a page of code.
+That is a functioning viewer; everything else (clipboard, files, gamepads, stats) is additive. Start from the example client in the [pixelflux crate](https://github.com/selkies-project/selkies/tree/main/crates/pixelflux/example): `example/screen_to_browser.py` plus `example/index.html` are a complete working server and client pair, with the frame parsing in about a page of code, and `selkies-ws-core.ts` in `web/selkies-web-core` documents every message the stock client speaks in its header comment.

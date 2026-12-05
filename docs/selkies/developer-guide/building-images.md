@@ -37,7 +37,7 @@ and `root/defaults/autostart_wayland` containing, in the simplest case, one line
 my-app
 ```
 
-Build it, run it with `--shm-size=1gb -p 3001:3001`, and your app is streaming. Everything else on this page is refinement.
+Build it, run it with `--shm-size=1gb -p 3001:3001`, and your app is streaming, maximized, under the built in Selkies window manager. Everything else on this page is refinement.
 
 ## The downstream contract
 
@@ -45,16 +45,16 @@ The baseimage looks for these files. All are optional, sane defaults exist for e
 
 | File | Role |
 | --- | --- |
-| `/defaults/autostart_wayland` | Command launched inside labwc (Wayland). Runs as the `abc` user. Copied to `/config/.config/labwc/autostart` on first run only, so users can edit it and their edits persist |
-| `/defaults/autostart` | Same for Openbox (X11) |
-| `/defaults/menu_wayland.xml`, `/defaults/menu.xml` | Right click root menu (Openbox menu XML schema, shared by labwc) |
-| `/defaults/startwm_wayland.sh`, `/defaults/startwm.sh` | Replace the *entire* session startup. This is the full desktop hook, override these and you own the session |
-| `/usr/share/selkies/www/icon.png` | App icon: favicon, PWA icon, and the Selkies Desktop wallpaper mark |
+| `/defaults/autostart_wayland` | Command the window manager launches and supervises in Wayland mode. Runs as the `abc` user. Copied to `/config/.config/labwc/autostart` on first run only, so users can edit it and their edits persist |
+| `/defaults/autostart` | Same for X11 mode, copied to `/config/.config/openbox/autostart` |
+| `/defaults/menu_wayland.xml`, `/defaults/menu.xml` | Entries for the right click root menu (Openbox menu XML schema), added above the window manager's built in entries. Copied to `/etc/xdg/labwc/` and `/etc/xdg/openbox/` on every boot |
+| `/defaults/startwm_wayland.sh`, `/defaults/startwm.sh` | Replace the *entire* session startup. This is the full desktop hook, override these and you own the session, and the Selkies window manager stays off |
+| `/usr/share/selkies/www/icon.png` | App icon: favicon, installed web app icon, and the dashboard's icon |
 
-Also set `ENV TITLE` (browser tab title) and keep `VOLUME /config`.
+Also set `ENV TITLE` (browser tab title and installed web app name) and keep `VOLUME /config`.
 
 !!! tip "First run copy semantics"
-    Autostart and menu files are copied into `/config` only if they do not already exist there. That makes them user editable and persistent, but it also means testing changes to them requires a fresh `/config` volume, a classic gotcha.
+    Autostart files are copied into `/config` only if they do not already exist there. That makes them user editable and persistent, but it also means testing changes to them requires a fresh `/config` volume, a classic gotcha. Menus are copied into `/etc/xdg` on every boot, so an image update reaches them.
 
 ## Case study: docker-chromium (single app)
 
@@ -64,14 +64,17 @@ The [Chromium image](https://github.com/linuxserver/docker-chromium) is the cano
 
 ```bash
 #!/bin/bash
+
+BIN=/usr/bin/chromium
+
 # Cleanup stale singleton locks so a recreated container does not
 # hit the "profile in use" dialog
-if ! pgrep chromium > /dev/null; then
+if ! pgrep chromium > /dev/null;then
   rm -f $HOME/.config/chromium/Singleton*
 fi
 
-# Use native Wayland when a GPU is present and labwc is running
-if ls -l /dev/dri/* > /dev/null 2>&1 && pgrep labwc > /dev/null; then
+# Native Wayland in Wayland mode
+if [ "${PIXELFLUX_WAYLAND,,}" == "true" ]; then
   WAYLAND="--ozone-platform=wayland"
 fi
 
@@ -80,12 +83,14 @@ if [ "${PELORUS,,}" == "true" ]; then
   ACCESSIBILITY="--force-renderer-accessibility"
 fi
 
-exec /usr/bin/chromium \
+${BIN} \
   --no-sandbox \
-  --test-type \
   --password-store=basic \
   --start-maximized \
-  ${WAYLAND} ${ACCESSIBILITY} "$@"
+  --test-type \
+  ${WAYLAND} \
+  ${ACCESSIBILITY} \
+  "$@" > /dev/null 2>&1
 ```
 
 Notes on those flags: `--no-sandbox` is required because the container itself is the sandbox boundary and Chromium's own sandbox needs privileges the container deliberately lacks; `--password-store=basic` avoids keyring prompts; a symlink at `/usr/bin/chromium-browser` catches anything invoking the standard name.
@@ -99,79 +104,70 @@ wrapped-chromium ${CHROME_CLI}
 
 That `${CHROME_CLI}` convention (each browser image has its equivalent, `FIREFOX_CLI`, `VIVALDI_CLI`, and so on) is how end users add flags or a start URL without rebuilding, document your own equivalent if your app takes arguments.
 
-**A menu.xml** offering the app and a terminal (`foot` on Wayland, `xterm` on X11) on right click, so the session is recoverable if the app is closed.
-
-```bash
-<?xml version="1.0" encoding="utf-8"?>
-<openbox_menu xmlns="http://openbox.org/3.4/menu">
-<menu id="root-menu" label="MENU">
-<item label="foot" icon="/usr/share/icons/hicolor/48x48/apps/foot.png"><action name="Execute"><command>/usr/bin/foot</command></action></item>
-<item label="Chromium" icon="/usr/share/icons/hicolor/48x48/apps/chromium.png"><action name="Execute"><command>/usr/bin/wrapped-chromium --enable-features=UseOzonePlatform --ozone-platform=wayland</command></action></item>
-</menu>
-</openbox_menu>
-```
-
-## Case study: docker-webtop ubuntu-kde (full desktop)
-
-The [Webtop KDE image](https://github.com/linuxserver/docker-webtop/tree/ubuntu-kde) shows the desktop pattern. Instead of autostart files (its `/defaults/autostart` is literally `exit 0`), it overrides the session scripts:
-
-- **`/defaults/startwm_wayland.sh`** owns the whole session: it seeds KDE config on first run (disable compositing, disable the lock screen), exports the KDE session environment (`QT_QPA_PLATFORM=wayland`, `XDG_CURRENT_DESKTOP=KDE`), then inside a dbus session starts `kwin_wayland` **nested on the pixelflux socket** (`WAYLAND_DISPLAY=wayland-1`) with XWayland, waits, starts the polkit agent, and runs `plasmashell` on `wayland-0` as the foreground process. A small Python shim pre binds the X11 socket so XWayland lands on a predictable display number.
-- **`/defaults/startwm.sh`** (the X11 path) is a deliberate stub that displays an unsupported platform message, this flavor is Wayland only.
-- It bridges the platform's autostart convention into KDE by dropping a `.desktop` file in `~/.config/autostart` that executes the user's persistent autostart script, so features like SealSkin's autostart injection work identically on desktops.
-- Build steps worth stealing: `setcap -r /usr/bin/kwin_wayland` (strip file capabilities so KWin runs unprivileged in a container), rewriting the Chromium `.desktop` Exec to the wrapper script, and swapping in `wl-clipboard-rs` for clipboard tooling.
-
-The other Webtop flavors are lighter: Alpine XFCE's entire session script is essentially `WAYLAND_DISPLAY=wayland-1 startxfce4 --wayland`, some desktops can talk to the pixelflux compositor directly without a nested compositor.
-
-## The window manager layer: labwc and Openbox
-
-Single application containers run [labwc](https://github.com/labwc/labwc) on Wayland, which is a **1:1 replacement for Openbox**: it consumes the same menu XML schema and an rc.xml with the same concepts, so everything below applies to both stacks, with X11 sessions simply using Openbox itself. Full desktop Webtops (KDE, XFCE, and friends) bring their own window management and ignore this layer entirely.
-
-### The right click menu: menu.xml
-
-The root menu users get by right clicking the desktop is plain Openbox menu XML. The baseimage default (`/defaults/menu_wayland.xml` for labwc, `/defaults/menu.xml` for Openbox) is just a terminal entry:
+**A menu.xml** offering the app and a terminal (`foot` on Wayland, `xterm` on X11) on right click, above the window manager's own entries, so the session is recoverable if the app is closed:
 
 ```xml
 <?xml version="1.0" encoding="utf-8"?>
 <openbox_menu xmlns="http://openbox.org/3.4/menu">
 <menu id="root-menu" label="MENU">
-<item label="foot" icon="/usr/share/pixmaps/xterm-color_48x48.xpm">
-  <action name="Execute"><command>/usr/bin/foot</command></action>
-</item>
+<item label="foot" icon="/usr/share/icons/hicolor/48x48/apps/foot.png"><action name="Execute"><command>/usr/bin/foot</command></action></item>
+<item label="Chromium" icon="/usr/share/icons/hicolor/48x48/apps/chromium.png"><action name="Execute"><command>/usr/bin/wrapped-chromium</command></action></item>
 </menu>
 </openbox_menu>
 ```
 
-Downstream images override these files to add their application, so the session is recoverable if the app is closed. Like the autostart scripts, menu files are copied to `/config/.config/labwc/` (or `.../openbox/`) on first run only, after which the user's copy wins.
+The built in menu already lists every installed application by category and offers **Relaunch** once the autostart has exited, so a menu file is a convenience rather than a requirement.
 
-### Our rc.xml defaults
+## Case study: docker-webtop ubuntu-kde (full desktop)
 
-The labwc config ships as `/defaults/labwc.xml` and is copied to `/config/.config/labwc/rc.xml` on first run (Openbox uses the system `/etc/xdg/openbox/rc.xml`, regenerated from a backup at each start). The notable defaults, identical in intent on both platforms:
+The [Webtop KDE image](https://github.com/linuxserver/docker-webtop/tree/ubuntu-kde) shows the desktop pattern. Instead of autostart files (its `/defaults/autostart` is literally `exit 0`), it overrides the session scripts, which also leaves the Selkies window manager off so KWin manages the windows:
 
-- **Server side decorations** with a titlebar layout of `icon:iconify,max,close`, and a **window rule maximizing every window** on launch so the app fills the stream.
-- **Per app decoration overrides**: browsers that draw their own tab bar (Chromium, Firefox, Brave, Vivaldi, and the rest) get `serverDecoration="no"` rules so they render edge to edge.
-- **Mouse bindings on the desktop**: right click shows the root menu, middle click shows the combined client list (how users restore minimized windows).
-- **Keybinds**: `alt+f4` and `alt+escape` close windows, `alt+space` opens the window menu, and Super+E launches a terminal.
+- **`/defaults/startwm_wayland.sh`** owns the whole session: it seeds KDE config on first run (disable compositing, disable the lock screen), exports the KDE session environment (`QT_QPA_PLATFORM=wayland`, `XDG_CURRENT_DESKTOP=KDE`), then inside a D-Bus session starts `kwin_wayland` **nested on the Selkies compositor's socket** (`WAYLAND_DISPLAY=wayland-1`) with Xwayland, starts PipeWire only if Selkies has not already, waits for the nested socket, and runs `plasmashell` on `wayland-0`. A small Python shim pre binds the X11 socket so Xwayland lands on a predictable display number.
+- **`/defaults/startwm.sh`** runs the same desktop on X11 with `startplasma-x11`.
+- Both scripts unset `XCURSOR_THEME`, since the desktop owns its cursor theme rather than the base's default.
+- It bridges the platform's autostart convention into KDE by dropping a `.desktop` file in `~/.config/autostart` that executes the user's persistent autostart script, so features like SealSkin's autostart injection work identically on desktops.
+- Build steps worth stealing: `setcap -r /usr/bin/kwin_wayland` (strip file capabilities so KWin runs unprivileged in a container), rewriting the Chromium `.desktop` Exec to the wrapper script, swapping in `wl-clipboard-rs` for clipboard tooling, and copying the patched KWin from [selkies-layers](https://github.com/linuxserver/selkies-layers) that lets Selkies grow a second screen on it.
 
-### How the hardening variables rewrite it
+The other Webtop flavors are lighter: Ubuntu XFCE's entire Wayland session script is essentially `WAYLAND_DISPLAY=wayland-1 startxfce4 --wayland`, and the i3 flavors run Sway the same way. Webtop's `latest` tag goes the other direction: it keeps the stock session scripts and sets `SELKIES_DESKTOP=true`, so Selkies' own window manager and desktop shell are the whole desktop, configured through `/etc/xdg/selkies-desktop/config`.
 
-At container init, `init-selkies-config` rewrites the rc.xml based on environment variables, which is exactly how the [hardening family](../user-guide/security.md#hardening-variables) works under the hood:
+## The window manager layer
 
-| Variable | rc.xml edit |
+Single application images, and any image that keeps the stock session scripts, run the built in [Selkies window manager](../components/selkies-desktop.md#the-window-manager) on both backends. It speaks the same configuration as Openbox and labwc, so the menu and `rc.xml` files an image already ships keep working. Full desktop Webtops (KDE, XFCE, MATE, i3, LXQt) bring their own window management and ignore this layer entirely.
+
+### The right click menu
+
+The root menu users get by right clicking the desktop is built in: the installed applications by category, the open windows, New Folder, the desktop settings, and the Desktop mode switch. An image's `menu.xml` in the Openbox menu schema adds its entries above those and replaces only the submenus it redefines, and a user's own `~/.config/labwc/menu.xml` (or `.../openbox/menu.xml` on X11) layers on top again. Pipe menus work as they do in Openbox.
+
+### Configuration files
+
+The window manager reads `rc.xml`, `menu.xml`, and `autostart` from `~/.config/labwc/` on Wayland and `~/.config/openbox/` on X11, then `/etc/xdg/`. Its defaults are Openbox's own:
+
+- **Windows open maximized** while the session is the application alone, unless an `rc.xml` application rule says otherwise, and windows that draw their own title bar (Chromium, Firefox, and other browsers with client side decorations) keep it.
+- **Mouse bindings on the desktop**: right click shows the root menu, middle click shows the combined window list (how users restore minimized windows).
+- **Keybinds**: `alt+f4` closes windows, `alt+escape` and `alt+space` open menus, `alt+tab` cycles, Super with the arrows tiles. `~/.config/selkies-wm/keybinds` rebinds, disables, or adds binds without touching `rc.xml`.
+
+### How the hardening variables map onto it
+
+At container init, `init-selkies-config` translates the hardening variables into window manager settings, which is exactly how the [hardening family](../user-guide/security.md#hardening-variables) works under the hood:
+
+| Variable | Window manager setting |
 | --- | --- |
-| `NO_DECOR` | Flips the decoration rules to `serverDecoration="no"` (Openbox: injects `<decor>no</decor>`) |
-| `NO_FULL` | Deletes the maximize on launch window rule |
-| `DISABLE_CLOSE_BUTTON` | Strips `close` from the titlebar button layout |
-| `DISABLE_WINDOW_BUTTONS` | Strips `iconify`, `max` and `close` from the titlebar button layout (Openbox: `I`, `M` and `C` from `titleLayout`) |
-| `DISABLE_MOUSE_BUTTONS` | Deletes the right and middle click mousebinds, removing the root menu and client list |
-| `HARDEN_KEYBINDS` | Comments out the escape hatch keybinds (`alt+f4`, `alt+escape`, `alt+space`, Super+E) |
+| `NO_DECOR` | `SELKIES_WM_DECORATIONS=false`, no frames |
+| `NO_FULL` | `SELKIES_WM_MAXIMIZE=false`, windows open at their own size |
+| `DISABLE_CLOSE_BUTTON` | `SELKIES_WM_BUTTONS=minimize,maximize` |
+| `DISABLE_WINDOW_BUTTONS` | `SELKIES_WM_BUTTONS=none` |
+| `DISABLE_MOUSE_BUTTONS` | `SELKIES_WM_MENUS=false`, no root menu, window list, or window menu |
+| `HARDEN_KEYBINDS` | `SELKIES_WM_KEYBINDS=false`, no binds that close windows, open menus, or start programs |
+| `RESTART_APP` | `SELKIES_APP_RESTART=true`, the autostart runs again once it exits |
+| `HARDEN_OPENBOX`, `HARDEN_DESKTOP` | `SELKIES_SESSION_SWITCH=false`, no Desktop mode switch |
 
-When `DISABLE_MOUSE_BUTTONS` or `HARDEN_KEYBINDS` is active, the resulting rc.xml is chowned to root and made read only (mode 444) so the session user cannot undo the lockdown from inside.
+When `SELKIES_WM_MENUS` or `SELKIES_WM_KEYBINDS` is off, the window manager also stops reading the user's own `rc.xml`, `menu.xml`, and key bind overrides, so the session user cannot undo the lockdown from inside. For a true kiosk, `SELKIES_WM_MAXIMIZE=true|locked` keeps the application maximized and refuses every way out.
 
-**Scope**: because all of this operates on labwc and Openbox configuration, the window manager hardening only affects **single application containers**. On full desktop Webtops these variables have nothing to rewrite; the desktop environment's own policies apply there.
+**Scope**: because all of this is the Selkies window manager's, the window manager hardening only affects images that run it. On full desktop Webtops these settings have nothing to act on; the desktop environment's own policies apply there.
 
 ## Hardening and kiosk builds
 
-You rarely need image changes for lockdown, the [hardening variables](../user-guide/security.md#hardening-variables) (`HARDEN_DESKTOP`, `HARDEN_OPENBOX`, `RESTART_APP`, and the `SELKIES_*|locked` syntax) do it at runtime through the rc.xml rewrites above plus binary permission changes, which keeps one image serving both open and kiosk deployments. Bake `ENV` defaults into your Dockerfile if you want them locked by default.
+You rarely need image changes for lockdown, the [hardening variables](../user-guide/security.md#hardening-variables) (`HARDEN_DESKTOP`, `HARDEN_OPENBOX`, `RESTART_APP`, and the `SELKIES_*|locked` syntax) do it at runtime through the window manager settings above plus binary permission changes, which keeps one image serving both open and kiosk deployments. Bake `ENV` defaults into your Dockerfile if you want them locked by default.
 
 ## Testing your image
 
@@ -182,12 +178,12 @@ docker run --rm -it --shm-size=1gb -p 3001:3001 -v /tmp/testconfig:/config my-se
 
 Checklist:
 
-- App launches maximized and undecorated (or as intended) in the browser
+- App launches maximized (or as intended) in the browser
 - Audio plays, clipboard syncs both ways
-- Kill the app inside the session: can you relaunch from the right click menu? Does `RESTART_APP=true` bring it back?
+- Kill the app inside the session: can you relaunch it from the right click menu? Does `RESTART_APP=true` bring it back?
 - Recreate the container against the same `/config`: settings persist, no first run dialogs
-- Try `SELKIES_DESKTOP=true` and `PELORUS=true` if you intend to support them
-- Run the X11 stack too (`-e PIXELFLUX_WAYLAND=false`) unless you are deliberately Wayland only, in which case ship the explanatory stub `startwm.sh`
+- Try **Desktop mode** from the right click menu, and `PELORUS=true` if you intend to support it
+- Run the X11 stack too (`-e PIXELFLUX_WAYLAND=false`) unless you are deliberately Wayland only, in which case ship an explanatory stub `startwm.sh`
 
 ## Multi arch and CI
 

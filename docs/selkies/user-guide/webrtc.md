@@ -11,9 +11,9 @@ WebRTC helps when the path between the browser and the container is lossy or has
 
 The trade offs:
 
-- **Only the full frame codecs stream over WebRTC.** H.264, H.265, VP8, VP9, and AV1 all ride the RTP track. The striped H.264 and JPEG encoders are WebSocket only, and the encoder menu is narrowed to what WebRTC can carry while it is the active transport. The previous choice is restored when switching back.
+- **Only the video codecs stream over WebRTC.** H.264, H.265, VP8, VP9, and AV1 all ride the RTP track. The JPEG encoder is WebSocket only, and the encoder menu is narrowed to what WebRTC can carry while it is the active transport. The previous choice is restored when switching back.
 - **The browser's RTP receiver decides the codec.** H.264 and VP8 are taken by every major browser, VP9 and AV1 by Chromium and Firefox, H.265 by Safari and by Chromium where the operating system decodes it. A browser that declines the codec answers with the next encoder down the [ladder](configuration.md#video-encoders) it decodes, and the display moves to that encoder for every viewer. A single valued locked encoder the browser cannot play leaves it without video.
-- **Pick CBR for a lossy link.** Congestion control is on by default and steers a CBR stream on both transports, but the containers keep CRF as the default rate control. Switch to CBR in the sidebar, or set `SELKIES_RATE_CONTROL_MODE=cbr,crf`, and `SELKIES_VIDEO_BITRATE` becomes the setting you tune. Upstream defaults to CBR.
+- **Pick CBR for a lossy link.** Congestion control is on by default on both transports. It steers a CBR stream's bitrate, and under CRF, the containers' default, it only caps the peak of the encoders that take one (x264, libvpx, NVENC, SVT-AV1). Switch to CBR in the sidebar, or set `SELKIES_RATE_CONTROL_MODE=cbr,crf`, and `SELKIES_VIDEO_BITRATE` becomes the setting you tune. Upstream defaults to CBR.
 - **UDP has to get through.** A reverse proxy alone is not enough. Media takes a direct path from the container to the browser, and something has to make that path reachable: forwarded ports, a public address, or a TURN relay.
 - **Turbo mode and paint over still apply.** Damage tracking and paint over work on both transports.
 
@@ -59,7 +59,9 @@ Two connections are involved, and it helps to keep them apart when something fai
 
 If the web client loads and the sidebar works but the desktop never appears, the media path is what is broken. That is the case every section below is about.
 
-ICE, the negotiation that picks the media path, tries candidates in order of preference: a direct host address, then a server reflexive address discovered through STUN, then a TURN relay. The stats section of the sidebar shows which one won, `relay` means every packet is going through your TURN server.
+ICE, the negotiation that picks the media path, tries candidates in order of preference: a direct host address, then a server reflexive address discovered through STUN, then a TURN relay. The stats section of the sidebar shows which one won, `relay` means every packet is going through your TURN server. The session's first frame does not wait for TURN: a relay candidate that arrives late is trickled to the browser.
+
+Host candidates leave out Docker's own bridges (`docker0` and the `br-*` bridge of each network) by default, because Docker's NAT rewrites the checks sent from them. `SELKIES_WEBRTC_IGNORE_INTERFACES` names other interfaces to leave out, or `none` to gather on every one.
 
 ## Making the media path reachable
 

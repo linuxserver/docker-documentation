@@ -5,8 +5,8 @@ Putting a Selkies container behind a reverse proxy gets you real TLS certificate
 ## The rules
 
 1. **Proxy to port 3000 (HTTP)**, and let your proxy terminate TLS. The container's port 3001 self signed HTTPS is for direct access; double TLS is pointless.
-2. **WebSocket upgrades must pass through.** All streaming rides a WebSocket. Any proxy that handles `Upgrade` and `Connection` headers works. You never need path specific rules, the container's built in Nginx routes everything internally, so proxy the whole container as one location.
-3. **Long timeouts.** Sessions are long lived connections. Set read and send timeouts to an hour (the internal Nginx uses 3600s), or idle sessions will drop.
+2. **WebSocket upgrades must pass through.** All streaming rides a WebSocket. Any proxy that handles `Upgrade` and `Connection` headers works. You never need path specific rules, the Selkies server routes everything itself, so proxy the whole container as one location.
+3. **Long timeouts.** Sessions are long lived connections. Set read and send timeouts to an hour, or idle sessions will drop.
 4. **Client must still reach you over HTTPS.** The browser APIs need a secure context, so your proxy must serve HTTPS to the user.
 
 ## SWAG
@@ -34,12 +34,13 @@ server {
         proxy_read_timeout 3600s;
         proxy_send_timeout 3600s;
         proxy_buffering off;
+        proxy_request_buffering off;
         client_max_body_size 0;
     }
 }
 ```
 
-`client_max_body_size` matters for file uploads into the session.
+`client_max_body_size` and `proxy_request_buffering off` matter for file uploads into the session: a proxy that buffers the request body takes the upload at the client's full uplink rate before Selkies can pace it beside the stream.
 
 ## Subfolder proxying
 
@@ -50,7 +51,7 @@ To serve a container under a path like `https://example.org/desktop/`, set the `
       - SUBFOLDER=/desktop/
 ```
 
-Both slashes are required. The container's Nginx and the Selkies server both read it, so every route lands under the prefix. Then proxy the location through:
+The Selkies server reads it and prefixes every route with it. Then proxy the location through:
 
 ```nginx
     location /desktop/ {
@@ -67,12 +68,11 @@ This is where real auth belongs for internet facing deployments. Common patterns
 - **Basic auth at the proxy** as a floor, still better managed there than in the container.
 - Keep the container's own `CUSTOM_USER` and `PASSWORD` as an inner layer if you like defense in depth; the proxy can inject the `Authorization` header upstream so users only log in once.
 
-If you are heading toward many users and many apps, that is exactly what [SealSkin](../components/sealskin.md) automates, including per session credentials and path based session routing.
+If you are heading toward many users and many apps, that is what [SealSkin](../components/sealskin.md) automates.
 
 ## Known sharp edges
 
-- The container substitutes `SUBFOLDER` and auth settings into its Nginx config with simple string replacement at startup. Exotic characters in passwords or paths can break the substitution, keep them simple.
-- Server side events and the streaming WebSocket dislike buffering proxies, always disable response buffering (`proxy_buffering off` or your proxy's equivalent).
+- Server side events and the streaming WebSocket dislike buffering proxies, always disable response buffering (`proxy_buffering off` or your proxy's equivalent), and request buffering for uploads (`proxy_request_buffering off`).
 - If the client loads but you get a black screen or no video, it is almost always a blocked WebSocket upgrade or an HTTP (not HTTPS) page context.
 - Enabling the [WebRTC transport](webrtc.md) changes nothing at the proxy. Its signaling goes through the same proxied web port, and its media goes around the proxy entirely over UDP.
 - A portal that embeds the desktop in a frame on another origin is refused by default: Selkies sends `frame-ancestors 'self'`. List the portal's origin in `SELKIES_FRAME_ANCESTORS`, see [Security](security.md#embedding-and-origins).

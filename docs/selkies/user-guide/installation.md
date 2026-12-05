@@ -56,7 +56,9 @@ These containers follow every LinuxServer.io convention, so if you have run any 
 | `3001` | HTTPS | The port you use. Self signed certificate out of the box |
 | `3000` | HTTP | Only for use behind a reverse proxy that terminates TLS. Browsing to it directly gives you a broken client, because the required browser APIs need a secure context |
 
-Both are served by an Nginx instance inside the container which also proxies the internal WebSocket streaming port. You never need to publish anything else. `CUSTOM_PORT`, `CUSTOM_HTTPS_PORT`, and `CUSTOM_WS_PORT` change the internal ports if they collide with something in your network stack (mostly relevant with `network_mode: host`).
+Both are served directly by the Selkies server inside the container, the web client, the streaming WebSocket, and the API alike. You never need to publish anything else. `CUSTOM_PORT` and `CUSTOM_HTTPS_PORT` change the internal ports if they collide with something in your network stack (mostly relevant with `network_mode: host`).
+
+The self signed certificate is created in `/config/ssl/` (`cert.pem` and `cert.key`) on first start. Drop your own certificate and key in their place and Selkies picks them up within half a minute, no restart needed.
 
 ### The /config volume
 
@@ -75,7 +77,7 @@ Set `--shm-size=1gb` on everything. Browsers and Electron apps crash tabs with t
 ### Timezone and language
 
 - `TZ` sets the timezone (e.g. `Europe/Amsterdam`).
-- `LC_ALL` sets the session language, e.g. `LC_ALL=de_DE.UTF-8`. All locales are prebuilt in the images. See the [Configuration Reference](configuration.md#internationalization) for the common values.
+- `LC_ALL` sets the session language, e.g. `LC_ALL=de_DE.UTF-8`. A locale the image does not carry yet is generated at startup. See the [Configuration Reference](configuration.md#internationalization) for the common values.
 
 ## Updating
 
@@ -91,13 +93,15 @@ Because `/config` holds all user state, updates are non destructive. Tools like 
 
 ### Docker in Docker
 
-Run with `--privileged` and the container starts its own Docker daemon, letting the desktop user run containers inside the session (handy for development desktops). Mount `-v /path/to/docker:/var/lib/docker` for reasonable performance, and set `START_DOCKER=false` if you want privilege without the daemon.
+Run with `--privileged` and the container starts its own Docker daemon, letting the desktop user run containers inside the session (handy for development desktops). Docker is not part of the image: on first start the container downloads the latest stable static Docker release from `download.docker.com`, along with the `buildx` and `compose` plugins, into the container layer. That needs internet access and adds a short delay to the first boot of each new container, and an update or recreation fetches it again. Pin a release with `DOCKER_VERSION`, and set `START_DOCKER=false` if you want privilege without the daemon. If the download fails the container carries on without Docker and says so in its log.
 
-Alternatively mount the host socket, `-v /var/run/docker.sock:/var/run/docker.sock`, to control the host's Docker from inside the session. Understand the security implication: that is effectively root on the host.
+Mount `-v /path/to/docker:/var/lib/docker` for reasonable performance; the images and containers you create live there and survive recreation even though the Docker binaries do not.
+
+Alternatively mount the host socket, `-v /var/run/docker.sock:/var/run/docker.sock`, to control the host's Docker from inside the session; no daemon is started then, and you bring the Docker CLI yourself (for example through a [Docker mod](installing-apps.md#native-packages-via-docker-mods-non-persistent)). Understand the security implication: that is effectively root on the host.
 
 ### Host networking
 
-Host networking is discouraged. These containers run a lot of internal services, and on the host network every one of them competes with your host and every other container for ports. Prefer normal bridged networking with the single published port. If you genuinely need `network_mode: host` (some VPN or discovery setups), it does work, use `CUSTOM_PORT`, `CUSTOM_HTTPS_PORT`, and `CUSTOM_WS_PORT` to move the internal ports out of the way of collisions.
+Host networking is discouraged. These containers run a lot of internal services, and on the host network every one of them competes with your host and every other container for ports. Prefer normal bridged networking with the single published port. If you genuinely need `network_mode: host` (some VPN or discovery setups), it does work, use `CUSTOM_PORT` and `CUSTOM_HTTPS_PORT` to move the ports out of the way of collisions.
 
 ## Where next
 
