@@ -414,6 +414,7 @@ To help with development, we generate this dependency graph.
 
 ## Versions
 
+* **05.12.26:** - Fix DuckStation failing to start from the extracted AppImage.
 * **04.12.26:** - Changes for Selkies 2.3.0 and built in window manager.
 * **24.11.26:** - Add xbased emulator.
 * **19.11.26:** - Install Cemu, Dolphin and Eden from upstream AppImages instead of building from source, refresh desktop icons.
