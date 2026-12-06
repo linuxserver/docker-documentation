@@ -442,6 +442,7 @@ To help with development, we generate this dependency graph.
 
 ## Versions
 
+* **06.12.26:** - Rebase Alpine images to 3.25.
 * **04.12.26:** - Rebase latest to Ubuntu with Selkies 2.3.0, previous image is alpine-xfce.
 * **01.12.26:** - Fix Chromium desktop entries dropping launch arguments. Pass saved language to KDE Wayland sessions.
 * **16.11.26:** - Announce transition of latest tag to alpine-xfce.
