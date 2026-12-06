@@ -148,3 +148,4 @@ plugins:
         images/docker-openvscode-server.md: deprecated_images/docker-openvscode-server.md
         images/docker-budge.md: deprecated_images/docker-budge.md
         images/docker-davos.md: deprecated_images/docker-davos.md
+        images/docker-htpcmanager.md: deprecated_images/docker-htpcmanager.md
