@@ -391,13 +391,14 @@ To help with development, we generate this dependency graph.
       svc-selkies -> legacy-services
     }
     Base Images: {
-      "baseimage-selkies:alpine324" <- "baseimage-alpine:3.24"
+      "baseimage-selkies:alpine325" <- "baseimage-alpine:3.25"
     }
     "libreoffice:latest" <- Base Images
     ```
 
 ## Versions
 
+* **05.12.26:** - Rebase to Alpine 3.25.
 * **04.12.26:** - Changes for Selkies 2.3.0 and built in window manager.
 * **10.06.26:** - Rebase to Alpine 3.24.
 * **29.03.26:** - Make Wayland default disable with PIXELFLUX_WAYLAND=false.
