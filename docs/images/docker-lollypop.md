@@ -391,13 +391,14 @@ To help with development, we generate this dependency graph.
       svc-selkies -> legacy-services
     }
     Base Images: {
-      "baseimage-selkies:alpine324" <- "baseimage-alpine:3.24"
+      "baseimage-selkies:alpine325" <- "baseimage-alpine:3.25"
     }
     "lollypop:latest" <- Base Images
     ```
 
 ## Versions
 
+* **05.12.26:** - Rebase to Alpine 3.25.
 * **10.06.26:** - Make Wayland default disable with PIXELFLUX_WAYLAND=false, rebase to Alpine 3.24.
 * **28.12.25:** - Add Wayland init logic, rebase to Alpine 3.23.
 * **12.07.25:** - Rebase to Selkies and Alpine 3.22, HTTPS IS NOW REQUIRED.
