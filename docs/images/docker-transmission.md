@@ -381,6 +381,7 @@ To help with development, we generate this dependency graph.
 
 ## Versions
 
+* **07.12.26:** - Free memory from bash session
 * **31.05.26:** - Bind RPC to IPv6 interface by default, fall back to IPv4 if unavailable.
 * **29.11.24:** - Fix PEERPORT setting.
 * **07.10.23:** - Install unrar from [linuxserver repo](https://github.com/linuxserver/docker-unrar).
