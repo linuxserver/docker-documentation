@@ -414,6 +414,7 @@ To help with development, we generate this dependency graph.
 
 ## Versions
 
+* **11.12.26:** - Fix file picker by setting XDG_DATA_DIRS in env.
 * **04.12.26:** - Changes for Selkies 2.3.0 and built in window manager.
 * **30.03.26:** - Make Wayland default disable with PIXELFLUX_WAYLAND=false.
 * **05.02.26:** - Disable gamepad interposer.
