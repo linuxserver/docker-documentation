@@ -387,6 +387,7 @@ To help with development, we generate this dependency graph.
       init-fail2ban-config -> init-config-end
       init-config -> init-crontab-config
       init-mods-end -> init-custom-files
+      init-config-end -> init-deprecate
       init-adduser -> init-device-perms
       base -> init-envfile
       init-config -> init-fail2ban-config
@@ -398,6 +399,7 @@ To help with development, we generate this dependency graph.
       init-device-perms -> init-os-end
       init-envfile -> init-os-end
       init-custom-files -> init-services
+      init-deprecate -> init-services
       init-services -> svc-cron
       svc-cron -> legacy-services
       init-services -> svc-fail2ban
