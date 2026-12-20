@@ -39,6 +39,7 @@ These work in every LinuxServer.io container:
 | `DOCKER_VERSION` | Docker release to fetch on first start for Docker in Docker, one of the static releases at `download.docker.com`. Unset fetches the latest stable one |
 | `DISABLE_IPV6` | Set to `true` or any value to listen on IPv4 only |
 | `LC_ALL` | Session language, e.g. `fr_FR.UTF-8`, see [Internationalization](#internationalization) |
+| `NO_BWRAP` | Set to `true` to disable bwrap. Useful for older systems (linux kernel <5) that don't support it. |
 | `NO_DECOR` | Run the application without window borders, for PWA style use. Sets `SELKIES_WM_DECORATIONS=false` |
 | `NO_FULL` | Do not automatically maximize applications. Sets `SELKIES_WM_MAXIMIZE=false` |
 | `NO_GAMEPAD` | Disable the userspace gamepad interposer injection. Also locks `SELKIES_GAMEPAD_ENABLED` and the player 2 to 4 sharing links off, and hides the gamepad section of the sidebar |
