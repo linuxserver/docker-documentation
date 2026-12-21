@@ -152,6 +152,7 @@ services:
       - PUID=1000
       - PGID=1000
       - TZ=Etc/UTC
+      - SEALSKIN_SESSION_ISOLATION=false
       - "HOST_URL=IP or subdomain.domain.com" #optional
     volumes:
       - /path/to/sealskin/config:/config
@@ -172,6 +173,7 @@ docker run -d \
   -e PUID=1000 \
   -e PGID=1000 \
   -e TZ=Etc/UTC \
+  -e SEALSKIN_SESSION_ISOLATION=false \
   -e HOST_URL="IP or subdomain.domain.com" `#optional` \
   -p 8443:8443 \
   -p 8000:8000 `#optional` \
@@ -202,6 +204,7 @@ Containers are configured using parameters passed at runtime (such as those abov
 | `PUID=1000` | for UserID - see below for explanation |
 | `PGID=1000` | for GroupID - see below for explanation |
 | `TZ=Etc/UTC` | specify a timezone to use, see this [list](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones#List). |
+| `SEALSKIN_SESSION_ISOLATION=false` | Serve sessions on the web app's own origin, `true` gives each session its own subdomain which needs wildcard DNS and a certificate. |
 | `HOST_URL=IP or subdomain.domain.com` | On initial setup this will be used to fill in the default admin configuration file in the `/config` directory, if unset the string HOST_URL will need to be replaced. |
 
 ### Volume Mappings (`-v`)
