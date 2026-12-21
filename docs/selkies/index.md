@@ -20,7 +20,7 @@ Then open `https://localhost:3001` in your browser and accept the self signed ce
 - **I want to run an app or desktop in my browser** — start with the [Quickstart](user-guide/quickstart.md). One docker command and you are streaming a desktop in under a minute.
 - **I want to configure, secure, or GPU accelerate my container** — the [User Guide](user-guide/index.md) covers installation, GPU passthrough, the web client, hardening, and troubleshooting.
 - **I want to build my own image or integrate the platform** — the [Developer Guide](developer-guide/index.md) explains the architecture, the baseimage internals, and how to package your own application or desktop.
-- **I want to understand the pieces** — the [Components](components/index.md) section documents every subproject: Selkies, Pixelflux, the baseimages, SealSkin, Selkies Desktop, and Pelorus.
+- **I want to understand the pieces** — the [Components](components/index.md) section documents every subproject: Selkies, Pixelflux, the baseimages, SealSkin, the Selkies desktop and window manager, and Pelorus.
 
 ## The problem
 
@@ -36,11 +36,11 @@ A desktop is not a movie. Most of the time nothing on screen is changing, and wh
 
 Selkies is a ground up, web native remote desktop protocol designed to replace legacy VNC stacks. The core ideas:
 
-1. **Hybrid protocol.** Damage tracking like VNC, video codecs like a streaming service. The screen is divided into horizontal stripes, only changed stripes are captured and encoded, and each stripe can be processed on a separate CPU core in parallel.
+1. **Hybrid protocol.** Damage tracking like VNC, video codecs like a streaming service. The display server reports exactly what was drawn, only what changed is captured and encoded, and a block ledger keeps still areas beside motion refined to full quality instead of holding the whole screen at motion quality.
 2. **Paint over quality.** A video codec (H.264 by default, with H.265, VP8, VP9, and AV1 available) handles fluid motion, and once motion stops the server repaints the static screen at high quality so text stays crisp. With FullColor 4:4:4 H.264 the painted over result is visually indistinguishable from a lossless image. A JPEG encoder remains available for older browsers that cannot decode video frames at all.
 3. **WebSockets by default, WebRTC when you need it.** Frames are delivered over a WebSocket connection and decoded in the browser with WebCodecs. This avoids WebRTC negotiation complexity, works cleanly through reverse proxies, and gives the server precise control over pacing and backpressure. Congestion control steers a constant bitrate stream to what the link carries on either transport, and for lossy or high latency links an opt in [WebRTC transport](user-guide/webrtc.md) carries the same stream over UDP with loss repair, with users able to switch between the two at runtime.
 4. **Zero copy on both display stacks.** The frame stays on the GPU from render to encode. On Wayland the display server is a virtual compositor built on [Smithay](https://github.com/Smithay/smithay) whose framebuffer lives directly on the GPU. On X11 a patched XLibre Xvfb keeps the screen pixmap on the GPU and pixelflux pulls each frame out with a DRI3 blit. Either way the frame is passed as a DMA-BUF handle straight to the hardware encoder (VAAPI or NVENC) without a round trip through system RAM.
-5. **Everything in one container.** Compositor, application, streaming server, audio, and web server all run inside a single OCI container built on `docker-baseimage-selkies`, managed by the s6 init system.
+5. **Everything in one container, one executable at its heart.** Selkies is a single Rust program that serves the web client and the stream, hosts the compositor, manages the windows, and runs the session's audio, bus, and print queue from its own bundle. It runs with your application inside a single OCI container built on `docker-baseimage-selkies`, managed by the s6 init system.
 
 ## What the platform gives you
 
@@ -59,27 +59,25 @@ From the browser down to the application:
 | Layer | Component | What it does |
 | --- | --- | --- |
 | Client | Selkies web client (dashboard) | Renders video with WebCodecs, plays Opus audio, captures input, provides the sidebar UI, file transfer, clipboard, gamepads, and sharing |
-| Transport | WebSockets over HTTPS | Binary video, audio, and input messages, fronted by Nginx inside the container |
-| Server | Selkies (Python) | Session orchestration: wires capture to the socket, injects input, manages clipboard, files, and settings |
-| Video | Pixelflux (Rust with Python bindings) | Captures the framebuffer, detects damage, encodes H.264, H.265, VP8, VP9, AV1, or JPEG, CPU or GPU. In Wayland mode pixelflux itself hosts the compositor, in X11 mode it captures the X server through DRI3 |
-| Audio | Pcmflux | Captures PulseAudio output and encodes Opus for the browser, plus microphone return |
-| Display server | Smithay based Wayland compositor (inside pixelflux), or XLibre Xvfb on X11 | Virtual framebuffer in userspace, on GPU or CPU. The X11 server is a patched Xvfb with glamor and DRI3 whose screen also lives on the GPU |
-| Window management | labwc or Openbox (single apps), KDE Plasma or another desktop environment (desktops) | Window decoration, tiling, desktop shell |
-| Packaging | docker-baseimage-selkies | s6 services, Nginx, auth, GPU detection, user management, all the LinuxServer.io container conventions |
+| Transport | WebSockets over HTTPS | Binary video, audio, and input messages, served by Selkies itself on the container's ports |
+| Server | Selkies (Rust) | Session orchestration: serves HTTP and auth, launches the session, wires capture to the socket, injects input, manages clipboard, files, and settings |
+| Video | Pixelflux (Rust crate linked into Selkies) | Captures the framebuffer, detects damage, encodes H.264, H.265, VP8, VP9, AV1, or JPEG, CPU or GPU. In Wayland mode pixelflux itself hosts the compositor, in X11 mode it captures the X server through DRI3 or its shared framebuffer |
+| Audio | Pcmflux (Rust crate linked into Selkies) | Captures PulseAudio output and encodes Opus for the browser, plus microphone return |
+| Display server | Smithay based Wayland compositor (inside pixelflux), or XLibre Xvfb on X11 | Virtual framebuffer in userspace, on GPU or CPU. The X11 server is a patched Xvfb from the Selkies bundle with glamor and DRI3 whose screen also lives on the GPU |
+| Window management | The Selkies window manager and optional desktop shell (single apps and Webtop `latest`), KDE Plasma or another desktop environment (other Webtops) | Window placement, decoration, tiling, desktop shell |
+| Packaging | docker-baseimage-selkies | s6 services, GPU detection, hardening, user management, all the LinuxServer.io container conventions |
 
 ## The stack at a glance
 
 ```mermaid
 graph TD
-    B[Web Browser] -->|HTTPS / WebSockets| N[Nginx in container]
-    N --> S[Selkies Python server]
+    B[Web Browser] -->|HTTPS / WebSockets| S[Selkies server]
     S --> PF[Pixelflux video capture and encode]
     S --> PC[Pcmflux audio capture and encode]
     S --> I[Input injection]
-    PF --> C[Smithay Wayland compositor or XLibre Xvfb, plus labwc, Openbox, or KDE]
+    PF --> C[Smithay Wayland compositor or XLibre Xvfb, with the Selkies window manager or KDE]
     C --> A[Your application or desktop]
     subgraph Container based on docker-baseimage-selkies
-        N
         S
         PF
         PC
@@ -95,20 +93,20 @@ Every layer of that diagram has its own page in the [Components](components/inde
 
 The platform ships in two flavors that share the same machinery:
 
-- **Single application containers** such as `linuxserver/chromium` or `linuxserver/firefox` run one app under the lightweight labwc compositor, usually maximized and undecorated so the app looks native in the browser tab. The optional [Selkies Desktop](components/selkies-desktop.md) shell adds a minimal panel, start menu, and wallpaper when you want light multi window capability without a full desktop environment.
-- **Webtop containers** run a complete desktop environment. The flagship experience is KDE Plasma running natively on Wayland (the `ubuntu-kde` tag), with additional flavors across Ubuntu, Debian, Fedora, Arch, and Alpine bases. See the [support matrix](user-guide/apps.md#webtop-full-desktops) for which flavors run Wayland today.
+- **Single application containers** such as `linuxserver/chromium` or `linuxserver/firefox` run one app alone under the built in Selkies window manager, maximized so the app looks native in the browser tab. The [Selkies Desktop](components/selkies-desktop.md) shell, one menu entry or one variable away, adds a panel, start menu, taskbar, and file manager when you want multi window capability without a full desktop environment.
+- **Webtop containers** run a complete desktop. `latest` is Selkies' own desktop on Ubuntu, and the flagship desktop environment experience is KDE Plasma running natively on Wayland (the `ubuntu-kde` tag), with additional flavors across Ubuntu, Debian, Fedora, Arch, and Alpine bases. See the [support matrix](user-guide/apps.md#webtop-full-desktops) for which flavors run Wayland today.
 
 ## Beyond a single container
 
-- **[SealSkin](components/sealskin.md)** is the orchestration layer: a self hosted server that manages users, launches and reaps app containers on demand, handles authentication with public key cryptography, and integrates with browser extensions and mobile apps so that clicking a link or opening a file can transparently launch an isolated remote app. Use it as a turnkey VDI, or read its source as a reference for building your own platform on these images.
-- **[Pelorus](components/pelorus.md)** turns any Selkies desktop into an agent operable environment. The desktop and its applications are represented as text so a chat LLM can drive them, with screenshots available when vision is needed. It supports labwc single app sessions and full KDE desktops and can be enabled with a single environment variable.
-- **[Pixelflux](components/pixelflux.md)** and pcmflux are published as standalone Python packages, so the capture and encode pipeline can be embedded in your own projects without any of the container tooling.
+- **[SealSkin](components/sealskin.md)** is the orchestration layer: a self hosted platform that launches these containers on demand for many users and applications. Use it as a turnkey VDI, or read its source as a reference for building your own platform on these images.
+- **[Pelorus](components/pelorus.md)**, built into Selkies, turns a session into an agent operable environment. The desktop and its applications are represented as text so a chat LLM can drive them, with screenshots available when vision is needed. It reads windows from the Selkies window manager and is enabled with a single environment variable.
+- **[Pixelflux](components/pixelflux.md)** and pcmflux are Rust crates with Python bindings published on PyPI, so the capture and encode pipeline can be embedded in your own projects without any of the container tooling.
 
 ## Design values
 
 - **Minimal commands first.** Every container should work with `docker run --rm -it --shm-size=1gb -p 3001:3001 lscr.io/linuxserver/<app> bash`. GPU flags, volumes, and tuning are additive layers, not prerequisites. This is also the debugging philosophy: strip back to the minimal command, confirm it works, then add options one at a time.
 - **CPU is a first class citizen.** The platform is tuned so that commodity hardware without any GPU can serve smooth sessions. Hardware encoding is an optimization, never a requirement.
-- **Two display stacks, one pipeline.** Wayland and X11 sessions both render and encode on the GPU with zero copy, and without a GPU both use the same striped CPU encoders. Pick the stack by what the application or desktop runs best on, not by performance.
+- **Two display stacks, one pipeline.** Wayland and X11 sessions both render and encode on the GPU with zero copy, and without a GPU both use the same CPU encoders. Pick the stack by what the application or desktop runs best on, not by performance.
 - **HTTPS always.** Modern browser APIs used by the client (WebCodecs in particular) require a secure context. Every container serves HTTPS with a self signed certificate on port 3001 out of the box.
 - **Open source end to end.** Every layer, from the compositor to the mobile apps, is open source and developed in public.
 

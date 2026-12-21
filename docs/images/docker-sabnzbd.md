@@ -357,6 +357,7 @@ To help with development, we generate this dependency graph.
 
 ## Versions
 
+* **14.12.26:** - Stop building par2cmdline as it's now bundled with SABnzbd
 * **04.07.26:** - Rebase to Alpine 3.24
 * **28.12.25:** - Rebase to Alpine 3.23. Add RISCV build.
 * **05.07.25:** - Rebase to Alpine 3.22.

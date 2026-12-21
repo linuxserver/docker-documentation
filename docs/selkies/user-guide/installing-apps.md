@@ -27,7 +27,7 @@ Three things to know:
 
 - Applications are mostly ingested from the Alpine repositories for maintainability, so what you get is the Alpine build of an app regardless of the flavor of the container you run it in.
 - **Nvidia GPUs are not supported inside proot-apps.** If an app needs Nvidia acceleration, run it as its own dedicated image or bake it into a custom one.
-- proot traces every process it starts, so on a host that denies `ptrace` nothing can be installed or launched. Selkies checks at startup and hides the sidebar's apps section rather than showing it failing.
+- proot-apps runs on [proot-next](https://github.com/selkies-project/proot-next), which needs neither `ptrace` nor any extra capability, so it works in an unprivileged container. On a host whose kernel sets Yama `ptrace_scope` to 2 it runs in a restricted mode.
 
 For a fleet without internet access, or one that should only offer a curated set, point the session at a local repository: fill a folder with `proot-apps localrepo`, mount it read only, and set `PA_REPO_FOLDER` on the container. The sidebar's apps section then lists that folder's catalog instead of the remote one and installs from it, and `proot-apps` in a terminal reads the same folder. The [proot-apps administrator guide](https://github.com/linuxserver/proot-apps#for-administrators) covers building the folder.
 
@@ -55,7 +55,9 @@ Every glibc based image carries a Steam installer. Nothing is installed until yo
 steam
 ```
 
-The first run opens a terminal that installs the Steam launcher and its 32 bit dependencies with the distro package manager, then wraps the launcher so gamepads work through the [input interposer](web-client.md#gamepads), including inside Proton. Steam then appears in the menus and in the sidebar Apps section, and later runs of `steam` start it normally. You can also install or remove it from the Apps section, or with `selkies-proot install steam` and `selkies-proot remove steam`.
+The first run opens a terminal that installs the Steam launcher and its 32 bit dependencies with the distro package manager, then wraps the launcher so gamepads work through the [input interposer](web-client.md#gamepads), including inside Proton. Steam then appears in the menus, and later runs of `steam` start it normally. `/steam.sh remove` takes the launcher out again and leaves your game data in place.
+
+The sidebar Apps section offers a different build, proot-apps' own Steam, which installs into `$HOME` and runs in its own Steam Runtime container, so it survives recreation without reinstalling. Use one or the other.
 
 The install lives in the container layer, so a recreation or upgrade drops it. Your game data in `$HOME/.steam` and `$HOME/.local/share/Steam` persists. Running `steam` again, or double clicking a Steam desktop icon you kept in `~/Desktop`, triggers the minimal installer again. After the reinstall your library is where you left it.
 
@@ -82,6 +84,6 @@ RUN apt-get update && \
 
 This is the beginning of the whole [Building Custom Images](../developer-guide/building-images.md) story in the Developer Guide.
 
-## A note on the App Lab
+## A note on SealSkin
 
-If you are running [SealSkin](../components/sealskin.md), there is a fourth option: the App Lab lets you customize a base image interactively through the GUI, then commit the home directory as a reusable template, no Docker knowledge required.
+If you are running [SealSkin](../components/sealskin.md), it has its own ways to build customized applications from these images, see the [SealSkin documentation](https://docs.sealskin.app).

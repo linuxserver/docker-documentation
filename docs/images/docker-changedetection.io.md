@@ -340,6 +340,7 @@ To help with development, we generate this dependency graph.
 
 ## Versions
 
+* **01.12.26:** - Playwright finally supports source installs.
 * **24.09.26:** - Rebase to Alpine 3.24.
 * **18.02.26:** - Rebase to Alpine 3.23.
 * **05.07.25:** - Rebase to Alpine 3.22.

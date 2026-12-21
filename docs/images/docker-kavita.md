@@ -319,6 +319,7 @@ To help with development, we generate this dependency graph.
 
 ## Versions
 
+* **18.12.26:** - Update init steps to comply with the changes leading up to v1.
 * **11.09.26:** - Rebase to Ubuntu Resolute. Enable jemalloc to reduce memory footprint.
 * **05.07.25:** - Update init for version 0.8.7 compatibility.
 * **10.07.24:** - Rebase to Ubuntu Noble.

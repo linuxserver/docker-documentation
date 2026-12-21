@@ -4,15 +4,16 @@ You can go remarkably far customizing a stock container at runtime before a cust
 
 ## 1. Environment variables
 
-The first stop, and often the last. The [Configuration Reference](../user-guide/configuration.md) covers stream tuning, UI visibility, feature gating, and the `|locked` syntax; the [Security page](../user-guide/security.md) covers the hardening family. Between `TITLE`, `DASHBOARD`, watermarks, UI toggles, and locks, most "white label kiosk" requirements are pure configuration.
+The first stop, and often the last. The [Configuration Reference](../user-guide/configuration.md) covers stream tuning, UI visibility, feature gating, and the `|locked` syntax; the [Security page](../user-guide/security.md) covers the hardening family. Between `TITLE`, the dashboard layout, watermarks, UI toggles, window manager switches, and locks, most "white label kiosk" requirements are pure configuration.
 
 ## 2. The persistent config volume
 
 Because `/config` is the user home, a lot of behavior is just files you can manage there:
 
-- **`/config/.config/labwc/autostart`** (or `.../openbox/autostart` in X11 mode): the session launch script. The image default is copied here on first run and never overwritten, so you can edit what starts, add companion processes, or export app specific environment. Note that with `RESTART_APP=true` this file is locked read only by design.
-- **Menus** (`menu.xml`) live alongside and follow the same first run copy rule, and **`rc.xml`** (window manager behavior, keybinds, decorations) lives there too. The schema and our default edits are documented in [the window manager layer](building-images.md#the-window-manager-layer-labwc-and-openbox).
-- Application dotfiles, browser policies, desktop settings: seed them into the volume before first boot and the session starts preconfigured. This is exactly how SealSkin's template and App Lab features work.
+- **`/config/.config/labwc/autostart`** (or `.../openbox/autostart` in X11 mode): the application launch script the window manager runs. The image default is copied here on first run and never overwritten, so you can edit what starts, add companion processes, or export app specific environment. Note that with `RESTART_APP=true` this file is locked read only by design.
+- **Window manager configuration** lives alongside it: a `menu.xml` of your own adds root menu entries above the image's and the built in ones, and an `rc.xml` sets window rules, mouse bindings, and keybinds in the Openbox schema. `~/.config/selkies-wm/keybinds` rebinds or disables keys on its own, re-read within a second. The details are in [the window manager layer](building-images.md#the-window-manager-layer).
+- **The desktop shell** keeps its settings in `~/.config/selkies-desktop/config` when the session runs the Selkies desktop, and the Settings window writes the same file.
+- Application dotfiles, browser policies, desktop settings: seed them into the volume before first boot and the session starts preconfigured.
 
 ## 3. Custom scripts and services (LSIO hooks)
 
@@ -45,7 +46,7 @@ Persistent, per user application installs into `/config` that survive image upda
 
 ## 6. Custom dashboards and frontends
 
-The web client separates the streaming engine (`selkies-web-core`) from the UI (the dashboard) with a documented `postMessage` API: the engine handles the socket, decode, render, and input, and emits status events; the dashboard sends control messages (`settings`, `pipelineControl`, `setManualResolution`, clipboard updates, and so on). Ship your own dashboard and select it with the `DASHBOARD` variable, or in a custom image drop your build into `/usr/share/selkies/` alongside the stock ones. See the selkies-web-core README in the [Selkies repository](https://github.com/selkies-project/selkies) for the full message catalog, and [Development Environment](development.md) for live reload while building one.
+The web client separates the streaming engine (`selkies-web-core`) from the UI (the dashboard) with a documented `postMessage` API: the engine handles the socket, decode, render, and input, and emits status events; the dashboard sends control messages (`settings`, `pipelineControl`, `setManualResolution`, clipboard updates, and so on). The stock dashboard is compiled into Selkies; ship your own by mounting or baking its build into the container and pointing `SELKIES_WEB_ROOT` at the directory holding its `index.html`, which Selkies then serves in place of its own. The stock client is also on disk at `/usr/share/selkies/web` as a starting point. See the selkies-web-core README in the [Selkies repository](https://github.com/selkies-project/selkies) for the full message catalog.
 
 ## When to graduate to a custom image
 
