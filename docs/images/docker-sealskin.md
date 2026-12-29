@@ -87,6 +87,13 @@ cd sealskin
 bash <(curl -sSL https://raw.githubusercontent.com/linuxserver/docker-sealskin/refs/heads/master/install.sh)
 ```
 
+## Behind CGNAT
+
+Where a port cannot be forwarded the container can reach out through Cloudflare Tunnel or Tailscale instead, and no ports need publishing. Setting either one up also opens the server's plain HTTP listener on port 8080 inside the container and trusts loopback in `SEALSKIN_TRUSTED_PROXIES`. Set `SEALSKIN_PUBLIC_URL` to the address the tunnel serves, `HOST_URL` to the same name with port `:443`, and `SEALSKIN_SESSION_ISOLATION=false` as the tunnel has a single name.
+
+* **Cloudflare Tunnel:** create a tunnel in the Zero Trust dashboard, add a public hostname of type `HTTP` with the URL `127.0.0.1:8080`, and pass its token as `CLOUDFLARED_TOKEN`. `CLOUDFLARED_QUICK_TUNNEL=true` opens a temporary `trycloudflare.com` address without an account, printed in the container log.
+* **Tailscale:** enable MagicDNS and HTTPS certificates for your tailnet and pass an auth key as `TAILSCALE_AUTHKEY`. The web app is served to the tailnet at `https://sealskin.<tailnet>.ts.net`, `TAILSCALE_FUNNEL=true` serves it to the internet. The login is kept in `/config/tailscale`.
+
 ## Basic Requirements
 
 * **The container must be named `sealskin`.** The server inspects its own container to learn the host paths behind `/config` and `/storage`, the externally mapped ports, and the Docker network. The name is also the server's identity in its own records, so a container recreated under another name is another node. If you cannot keep the name, set `hostname: sealskin` or `SEALSKIN_NODE_NAME`.
@@ -152,8 +159,16 @@ services:
       - PUID=1000
       - PGID=1000
       - TZ=Etc/UTC
-      - SEALSKIN_SESSION_ISOLATION=false
       - "HOST_URL=IP or subdomain.domain.com" #optional
+      - CLOUDFLARED_TOKEN= #optional
+      - CLOUDFLARED_QUICK_TUNNEL=false #optional
+      - CLOUDFLARED_EXTRA_ARGS= #optional
+      - TAILSCALE_AUTHKEY= #optional
+      - TAILSCALE_HOSTNAME=sealskin #optional
+      - TAILSCALE_FUNNEL=false #optional
+      - TAILSCALE_ENABLED= #optional
+      - TAILSCALE_USERSPACE=true #optional
+      - TAILSCALE_EXTRA_ARGS= #optional
     volumes:
       - /path/to/sealskin/config:/config
       - /path/to/sealskin/storage:/storage
@@ -173,8 +188,16 @@ docker run -d \
   -e PUID=1000 \
   -e PGID=1000 \
   -e TZ=Etc/UTC \
-  -e SEALSKIN_SESSION_ISOLATION=false \
   -e HOST_URL="IP or subdomain.domain.com" `#optional` \
+  -e CLOUDFLARED_TOKEN= `#optional` \
+  -e CLOUDFLARED_QUICK_TUNNEL=false `#optional` \
+  -e CLOUDFLARED_EXTRA_ARGS= `#optional` \
+  -e TAILSCALE_AUTHKEY= `#optional` \
+  -e TAILSCALE_HOSTNAME=sealskin `#optional` \
+  -e TAILSCALE_FUNNEL=false `#optional` \
+  -e TAILSCALE_ENABLED= `#optional` \
+  -e TAILSCALE_USERSPACE=true `#optional` \
+  -e TAILSCALE_EXTRA_ARGS= `#optional` \
   -p 8443:8443 \
   -p 8000:8000 `#optional` \
   -p 8444:8444 `#optional` \
@@ -204,8 +227,16 @@ Containers are configured using parameters passed at runtime (such as those abov
 | `PUID=1000` | for UserID - see below for explanation |
 | `PGID=1000` | for GroupID - see below for explanation |
 | `TZ=Etc/UTC` | specify a timezone to use, see this [list](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones#List). |
-| `SEALSKIN_SESSION_ISOLATION=false` | Serve sessions on the web app's own origin, `true` gives each session its own subdomain which needs wildcard DNS and a certificate. |
 | `HOST_URL=IP or subdomain.domain.com` | On initial setup this will be used to fill in the default admin configuration file in the `/config` directory, if unset the string HOST_URL will need to be replaced. |
+| `CLOUDFLARED_TOKEN=` | Token of a Cloudflare Tunnel to serve the web app through. |
+| `CLOUDFLARED_QUICK_TUNNEL=false` | Set to `true` for a temporary `trycloudflare.com` address when no token is set. |
+| `CLOUDFLARED_EXTRA_ARGS=` | Extra arguments for `cloudflared`. |
+| `TAILSCALE_AUTHKEY=` | Auth key to join a tailnet with, only needed on the first start. |
+| `TAILSCALE_HOSTNAME=sealskin` | Name of this server on the tailnet. |
+| `TAILSCALE_FUNNEL=false` | Set to `true` to serve the web app to the internet instead of the tailnet alone. |
+| `TAILSCALE_ENABLED=` | Set to `false` to keep Tailscale off after a login, or `true` to log in from the URL in the container log instead of with a key. |
+| `TAILSCALE_USERSPACE=true` | Set to `false` to use kernel networking, which needs `--device=/dev/net/tun` and `--cap-add=NET_ADMIN`. |
+| `TAILSCALE_EXTRA_ARGS=` | Extra arguments for `tailscale up`. |
 
 ### Volume Mappings (`-v`)
 
@@ -411,10 +442,14 @@ To help with development, we generate this dependency graph.
       init-envfile -> init-os-end
       init-config -> init-sealskin
       init-custom-files -> init-services
+      svc-sealskin -> svc-cloudflared
+      svc-cloudflared -> legacy-services
       init-services -> svc-cron
       svc-cron -> legacy-services
       init-services -> svc-sealskin
       svc-sealskin -> legacy-services
+      svc-sealskin -> svc-tailscale
+      svc-tailscale -> legacy-services
     }
     Base Images: {
       "baseimage-alpine:3.24"
@@ -424,6 +459,7 @@ To help with development, we generate this dependency graph.
 
 ## Versions
 
+* **27.12.26:** - Install the Rust server from the upstream release archive, add Cloudflare Tunnel and Tailscale.
 * **20.10.26:** - Update docs and installer for the 0.4.0 release: web app and root key sign in, reverse proxy support, cluster peer port.
 * **05.09.26:** - Install Sealskin from the upstream Python wheel, rebase to Alpine 3.24.
 * **11.02.26:** - Rebase to Alpine 3.23.
