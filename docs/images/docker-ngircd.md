@@ -287,9 +287,8 @@ To help with development, we generate this dependency graph.
       init-migrations -> init-adduser
       init-os-end -> init-config
       init-config -> init-config-end
-      init-crontab-config -> init-config-end
       init-ngircd-config -> init-config-end
-      init-config -> init-crontab-config
+      init-device-perms -> init-crontab-config
       init-mods-end -> init-custom-files
       init-adduser -> init-device-perms
       base -> init-envfile
@@ -299,6 +298,7 @@ To help with development, we generate this dependency graph.
       init-mods -> init-mods-package-install
       init-config -> init-ngircd-config
       init-adduser -> init-os-end
+      init-crontab-config -> init-os-end
       init-device-perms -> init-os-end
       init-envfile -> init-os-end
       init-custom-files -> init-services
@@ -308,13 +308,14 @@ To help with development, we generate this dependency graph.
       svc-ngircd -> legacy-services
     }
     Base Images: {
-      "baseimage-alpine:3.22"
+      "baseimage-alpine:3.25"
     }
     "ngircd:latest" <- Base Images
     ```
 
 ## Versions
 
+* **31.12.26:** - Rebase to Alpine 3.25.
 * **14.10.24:** - Rebase to Alpine 3.22.
 * **27.06.24:** - Rebase to Alpine 3.20.
 * **20.03.24:** - Rebase to Alpine 3.19.
