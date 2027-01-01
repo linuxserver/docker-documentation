@@ -309,11 +309,9 @@ To help with development, we generate this dependency graph.
       init-migrations -> init-adduser
       init-os-end -> init-config
       init-config -> init-config-end
-      init-crontab-config -> init-config-end
       init-rsnapshot-test -> init-config-end
-      init-config -> init-crontab-config
+      init-device-perms -> init-crontab-config
       init-mods-end -> init-custom-files
-      init-config-end -> init-deprecate
       init-adduser -> init-device-perms
       base -> init-envfile
       base -> init-migrations
@@ -321,24 +319,25 @@ To help with development, we generate this dependency graph.
       init-mods-package-install -> init-mods-end
       init-mods -> init-mods-package-install
       init-adduser -> init-os-end
+      init-crontab-config -> init-os-end
       init-device-perms -> init-os-end
       init-envfile -> init-os-end
       init-config -> init-rsnapshot-config
       init-rsnapshot-upgrade -> init-rsnapshot-test
       init-rsnapshot-config -> init-rsnapshot-upgrade
       init-custom-files -> init-services
-      init-deprecate -> init-services
       init-services -> svc-cron
       svc-cron -> legacy-services
     }
     Base Images: {
-      "baseimage-alpine:3.21"
+      "baseimage-alpine:3.25"
     }
     "rsnapshot:latest" <- Base Images
     ```
 
 ## Versions
 
+* **01.01.27:** - Rebase to Alpine 3.25.
 * **01.02.25:** - Rebase to Alpine 3.21.
 * **06.03.24:** - Rebase to Alpine 3.20.
 * **23.12.23:** - Rebase to Alpine 3.19, add root periodic crontabs for logrotate.
