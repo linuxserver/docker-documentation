@@ -358,9 +358,8 @@ To help with development, we generate this dependency graph.
       init-migrations -> init-adduser
       init-os-end -> init-config
       init-config -> init-config-end
-      init-crontab-config -> init-config-end
       init-openssh-server-config -> init-config-end
-      init-config -> init-crontab-config
+      init-device-perms -> init-crontab-config
       init-mods-end -> init-custom-files
       init-adduser -> init-device-perms
       base -> init-envfile
@@ -370,6 +369,7 @@ To help with development, we generate this dependency graph.
       init-mods -> init-mods-package-install
       init-config -> init-openssh-server-config
       init-adduser -> init-os-end
+      init-crontab-config -> init-os-end
       init-device-perms -> init-os-end
       init-envfile -> init-os-end
       init-custom-files -> init-services
@@ -381,13 +381,14 @@ To help with development, we generate this dependency graph.
       svc-openssh-server -> legacy-services
     }
     Base Images: {
-      "baseimage-alpine:3.24"
+      "baseimage-alpine:3.25"
     }
     "openssh-server:latest" <- Base Images
     ```
 
 ## Versions
 
+* **01.01.27:** - Rebase to Alpine 3.25, add support for MLDSA44-ED25519 keys.
 * **05.07.26:** - Rebase to Alpine 3.24.
 * **28.12.25:** - Rebase to Alpine 3.23.
 * **05.07.25:** - Rebase to Alpine 3.22.
